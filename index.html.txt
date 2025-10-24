@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Baseball Defensive Plays</title>
+<style>
+  body { margin:0; font-family:sans-serif; background:#222; color:#fff; display:flex; flex-direction:column; align-items:center;}
+  canvas { background:#0a5; border:2px solid #fff; margin-top:20px; touch-action:none;}
+  #controls { margin-top:10px; display:flex; flex-wrap:wrap; justify-content:center; gap:10px;}
+  button, select { padding:8px 16px; font-size:16px; border-radius:6px; border:none; cursor:pointer;}
+</style>
+</head>
+<body>
+
+<h1>Baseball Defensive Plays</h1>
+
+<select id="playSelect"></select>
+
+<canvas id="field" width="400" height="600"></canvas>
+
+<div id="controls">
+  <button id="playBtn">Play</button>
+  <button id="pauseBtn">Pause</button>
+  <button id="slowBtn">0.5x</button>
+  <button id="normalBtn">1x</button>
+  <button id="createBtn">Create Play</button>
+</div>
+
+<script>
+// ==== Preloaded plays as JS object ====
+const plays = {
+  "double_play": {
+    name: "6-4-3 Double Play",
+    description: "Runners on 1st and 2nd. Ground ball to SS. Shortstop to 2B to 1B.",
+    players: [
+      {id:"ss", color:"blue", path:[[0.4,0.5],[0.5,0.5],[0.6,0.6]], pos:0},
+      {id:"2b", color:"green", path:[[0.5,0.4],[0.5,0.5],[0.5,0.6]], pos:0},
+      {id:"1b", color:"red", path:[[0.7,0.5],[0.6,0.5]], pos:0}
+    ]
+  },
+  "bunt_defense": {
+    name:"Bunt Defense",
+    description:"Runner on 1st. Batter bunts. 3B, 1B, SS move to field.",
+    players:[
+      {id:"3b", color:"blue", path:[[0.2,0.6],[0.3,0.5]], pos:0},
+      {id:"ss", color:"green", path:[[0.4,0.5],[0.5,0.4]], pos:0},
+      {id:"1b", color:"red", path:[[0.8,0.5],[0.7,0.4]], pos:0}
+    ]
+  }
+};
+
+const canvas = document.getElementById("field");
+const ctx = canvas.getContext("2d");
+let currentPlay = null;
+let playing = false;
+let speed = 1;
+
+// Populate dropdown
+const playSelect = document.getElementById("playSelect");
+for(let key in plays){
+  const opt = document.createElement("option");
+  opt.value = key;
+  opt.text = plays[key].name;
+  playSelect.appendChild(opt);
+}
+loadPlay(playSelect.value);
+
+playSelect.onchange = e => { loadPlay(e.target.value); };
+
+function loadPlay(playId){
+  currentPlay = JSON.parse(JSON.stringify(plays[playId]));
+  currentPlay.players.forEach(p=>p.pos=0);
+}
+
+// ==== Draw and animate ====
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  currentPlay.players.forEach(p=>{
+    const step = p.pos;
+    const coords = p.path[Math.floor(step)];
+    if(!coords) return;
+    const x = coords[0]*canvas.width;
+    const y = coords[1]*canvas.height;
+
+    // Trail
+    ctx.beginPath();
+    ctx.strokeStyle = p.color;
+    ctx.lineWidth = 2;
+    for(let i=0;i<=Math.floor(step);i++){
+      const c = p.path[i];
+      if(i==0) ctx.moveTo(c[0]*canvas.width,c[1]*canvas.height);
+      else ctx.lineTo(c[0]*canvas.width,c[1]*canvas.height);
+    }
+    ctx.stroke();
+
+    // Player circle
+    ctx.beginPath();
+    ctx.fillStyle = p.color;
+    ctx.arc(x,y,10,0,Math.PI*2);
+    ctx.fill();
+  });
+}
+
+function update(){
+  currentPlay.players.forEach(p=>{
+    p.pos += 0.02 * speed;
+    if(p.pos >= p.path.length) p.pos = p.path.length-1;
+  });
+}
+
+function animate(){
+  if(playing) update();
+  draw();
+  requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+
+// ==== Controls ====
+document.getElementById("playBtn").onclick = ()=>{playing=true;};
+document.getElementById("pauseBtn").onclick = ()=>{playing=false;};
+document.getElementById("slowBtn").onclick = ()=>{speed=0.5; playing=true;};
+document.getElementById("normalBtn").onclick = ()=>{speed=1; playing=true;};
+
+// ==== Create Play mode (touch-friendly) ====
+let creating=false;
+let selectedPlayer=null;
+
+document.getElementById("createBtn").onclick = ()=>{
+  creating = !creating;
+  if(creating) alert("Tap to place new player, drag to set path points.");
+};
+
+canvas.addEventListener("touchstart", e=>{
+  if(!creating) return;
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const touch = e.touches[0];
+  const x = (touch.clientX - rect.left)/canvas.width;
+  const y = (touch.clientY - rect.top)/canvas.height;
+  const newPlayer = {id:"p"+Date.now(), color:"orange", path:[[x,y]], pos:0};
+  currentPlay.players.push(newPlayer);
+  selectedPlayer = newPlayer;
+});
+
+canvas.addEventListener("touchmove", e=>{
+  if(!creating || !selectedPlayer) return;
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const touch = e.touches[0];
+  const x = (touch.clientX - rect.left)/canvas.width;
+  const y = (touch.clientY - rect.top)/canvas.height;
+  selectedPlayer.path.push([x,y]);
+});
+
+canvas.addEventListener("touchend", e=>{
+  selectedPlayer = null;
+});
+
+</script>
+</body>
+</html>
